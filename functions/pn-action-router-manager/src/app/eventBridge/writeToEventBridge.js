@@ -23,12 +23,7 @@ const sqs = new SQSClient({
 const eventBridgeclient = new EventBridgeClient({});
 
 async function writeMessagesToEventBridge(immediateActions, context) {
-  console.log("Starting writeMessagesToEventBridge");
   while (immediateActions.length > 0 && !isTimeToLeave(context)) {
-    console.log(
-      "Proceeding to send " + immediateActions.length + " messages to eventBridge"
-    );
-
     let splicedActionsArray = immediateActions.splice(0, MAX_EVENT_BRIDGE_BATCH);
     let actionsToSendMapped = getMappedMessageToSend(splicedActionsArray);
 
@@ -37,9 +32,13 @@ async function writeMessagesToEventBridge(immediateActions, context) {
     try {
       checkMandatoryInformation(actionsToSendMapped);
       const response = await eventBridgeclient.send(command);
-      console.log("Sent message response: %j", response);
 
       const failedEntryCount = response?.FailedEntryCount ?? response?.FailedEntityCount ?? 0;
+      console.debug(
+        "EventBridge batch completed; count=%d, failedEntries=%d",
+        splicedActionsArray.length,
+        failedEntryCount
+      );
 
       if (failedEntryCount > 0) {
         const failedActions = splicedActionsArray.filter((_, index) => {
@@ -47,31 +46,40 @@ async function writeMessagesToEventBridge(immediateActions, context) {
           return entry && entry.ErrorCode != null;
         });
         console.warn(
-          "EventBridge PutEvents returned failed entries; rescheduling spliced batch"
+          "EventBridge returned failed entries; rescheduling count=%d, actionIds=%j",
+          failedActions.length,
+          failedActions.map((action) => action.actionId)
         );
         return [...failedActions];
       }
     }
     catch (exceptions) {
-      console.error("Error in send event bridge message ", exceptions);
-      console.log("Stringfy exception ", JSON.stringify(exceptions));
       if (exceptions.name && TIMEOUT_EXCEPTIONS.includes(exceptions.name)) {
         console.warn(
-          "[ACTION_ROUTER]",
-          "Timeout detected for:",
-          JSON.stringify(actionsToSendMapped)
+          "EventBridge request timed out (%s: %s); sending batch to timeout DLQ; actionIds=%j",
+          exceptions.name,
+          exceptions.message,
+          splicedActionsArray.map((action) => action.actionId)
         );
         let actionTimeoutDlqUrl = config.get("ACTION_TIMEOUT_ERROR_DLQ_URL");
         await writeMessagesToSqsWithoutReturnFailed(actionsToSendMapped, actionTimeoutDlqUrl);
 
       }else{
-        console.info('Generic exception in SQS send message, need to reschedule');
+        console.error(
+          "EventBridge request failed; rescheduling batch; actionIds=%j",
+          splicedActionsArray.map((action) => action.actionId),
+          exceptions
+        );
         return splicedActionsArray; //Non si conoscono gli item specifici falliti, viene restituito tutto il batch
       }
     }
   }
 
-  console.log("Ending writeMessagesToEventBridge with arrayActionNotSended length", immediateActions.length);
+  if (immediateActions.length > 0) {
+    console.warn("Invocation time budget reached before all actions were sent; remainingActions=%d",
+      immediateActions.length
+    );
+  }
   return immediateActions;
 
 };
@@ -79,7 +87,6 @@ async function writeMessagesToEventBridge(immediateActions, context) {
 function checkMandatoryInformation(actionsToSendMapped){
 
   if (!actionsToSendMapped || actionsToSendMapped.length === 0){
-    console.debug("message to send cannot be empty need to reschedule actions ", JSON.stringify(actionsToSendMapped));
     throw new Error("message to send cannot be empty");
   }
 }
@@ -134,33 +141,28 @@ function createBatchCommand(actionsToSendMapped){
 }
 
 async function writeMessagesToSqsWithoutReturnFailed(actionsToSendMapped, destinationQueueUrl) {
-  console.log(
-    "writeMessagesToWithoutReturnFailed " +
-      actionsToSendMapped.length +
-      " messages to " +
-      destinationQueueUrl
-  );
   const command = createBatchSqsCommand(actionsToSendMapped, destinationQueueUrl);
 
   try {
     checkMandatorySqsInformation(actionsToSendMapped, destinationQueueUrl);
     const response = await sqs.send(command);
-    console.log("Sent message response: %j", response);
 
     if (response.Failed && response.Failed.length > 0) {
-      console.error(
-        "[ACTION_ROUTER]",
-        "Insert action failed:",
-        JSON.stringify(response.Failed)
+      console.error("Failed to send messages to timeout DLQ; failures=%j",
+        response.Failed.map(({ Id, Code, Message }) => ({ Id, Code, Message }))
+      );
+    } else {
+      console.debug(
+        "Sent actions to timeout DLQ; count=%d",
+        actionsToSendMapped.length
       );
     }
   }
   catch (exceptions) {
-    console.error("Error in send sqs message ", exceptions);
     console.error(
-      "[ACTION_ROUTER]",
-      "Insert action failed:",
-      JSON.stringify(actionsToSendMapped)
+      "Failed to send actions to timeout DLQ; count=%d",
+      actionsToSendMapped.length,
+      exceptions
     );
   }
 }
@@ -170,18 +172,15 @@ function createBatchSqsCommand(actionsToSendMapped, destinationQueueUrl){
     Entries: actionsToSendMapped,
     QueueUrl: destinationQueueUrl,
   };
-  console.log("Sending batch message: %j", input);
   return new SendMessageBatchCommand(input);
 }
 
 function checkMandatorySqsInformation(actionsToSendMapped, destinationQueueUrl){
   if (!destinationQueueUrl){
-    console.debug("Destination SQS queue cannot be empty need to reschedule actions ", JSON.stringify(actionsToSendMapped));
     throw new Error("No SQS queue supplied");
   }
 
   if (!actionsToSendMapped || actionsToSendMapped.length === 0){
-    console.debug("message to send cannot be empty need to reschedule actions ", JSON.stringify(actionsToSendMapped));
     throw new Error("message to send cannot be empty");
   }
 }

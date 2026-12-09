@@ -21,7 +21,6 @@ async function writeMessagesToDynamo(arrayActionToStore, context) {
       splicedActionsArray.forEach(function (action) {
 
         let futureActionToDynamo = getFutureAction(action);
-        console.log("futureAction to send is ", futureActionToDynamo);
         var futureActionItemDynamo = {
           PutRequest: {
             Item: futureActionToDynamo
@@ -31,7 +30,7 @@ async function writeMessagesToDynamo(arrayActionToStore, context) {
       });
   
       try {
-        console.log("start to batchWrite items  ", futureActionItemMappedDynamoArray);
+        console.debug("Writing  %d actions to DynamoDB  ", splicedActionsArray.length);
 
         var params = {
           RequestItems: {
@@ -46,15 +45,21 @@ async function writeMessagesToDynamo(arrayActionToStore, context) {
           return handleUnprocessedItems(splicedActionsArray, response);
         }
       } catch (exceptions) {
-        console.error("Dynamo cannot write items. Exception is", exceptions);
+        console.error("DynamoDB batch write failed; count=%d, actionIds=%j",
+          splicedActionsArray.length,
+          splicedActionsArray.map((action) => action.actionId),
+          exceptions
+        );
         return splicedActionsArray;
       }
     }
-  
-    console.log(
-      "writeMessagesToDynamo completed. returned element is ",
-      JSON.stringify(arrayActionToStore)
+
+   if (arrayActionToStore.length > 0) {
+    console.warn("Invocation time budget reached before all actions were sent; remainingActions=%d",
+      arrayActionToStore.length
     );
+   }
+
     return arrayActionToStore;
 }
 
@@ -75,6 +80,7 @@ function handleUnprocessedItems(splicedActionsArray, response) {
 
   return notPushedAction;
 }
+
 function checkIsPresent(unprocessedItem, actionIdToFind){
   if(unprocessedItem.PutRequest && unprocessedItem.PutRequest.Item){
     return  unprocessedItem.PutRequest.Item.actionId == actionIdToFind ;
@@ -83,12 +89,9 @@ function checkIsPresent(unprocessedItem, actionIdToFind){
 }
 
 function getFutureAction(action){
-  console.log('Starting get future action for ', JSON.stringify(action))
   const ttlTimeToAdd = config.get("FUTURE_ACTION_TTL_EXTRA_DAYS");
-  console.log('ttlTimeToAdd is ', ttlTimeToAdd)
 
   let ttl = addDaysToDate(action.notBefore, ttlTimeToAdd);
-  console.log('ttl calculated is ', ttl)
 
   let futureAction = {
     timeSlot: action.timeslot,
