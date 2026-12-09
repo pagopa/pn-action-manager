@@ -14,7 +14,7 @@ Parameters:
 
   ActionEnqueuerKinesisBatchSize:
     Type: Number
-    Description: 'Batch size for Kinesis to Lambda action router'
+    Description: 'Batch size for Kinesis to Lambda action enqueuer'
     Default: 10
 
   ActionEnqueuerManagerLambdaName:
@@ -73,6 +73,11 @@ Parameters:
   ActionRouterManagerKinesisBatchSize:
     Type: Number
     Description: "Batch size for kinesis to lambda action router"
+
+  ActionRouterManagerParallelizationFactor:
+    Type: Number
+    Description: "Parallelization factor for kinesis to lambda action router"
+    Default: 1
 
   CdcPnActionArn:
     Type: String
@@ -621,6 +626,7 @@ Resources:
       BisectBatchOnFunctionError: true
       EventSourceArn: !Ref CdcPnActionArn
       FunctionName: !GetAtt ActionRouterLambda.Outputs.FunctionName
+      ParallelizationFactor: !Ref ActionRouterManagerParallelizationFactor
       FunctionResponseTypes:
         - ReportBatchItemFailures
       FilterCriteria:

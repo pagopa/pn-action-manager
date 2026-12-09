@@ -1,6 +1,6 @@
 {
   "Parameters" : {
-    "ActionRouterManagerKinesisBatchSize": "1",
+    "ActionRouterManagerKinesisBatchSize": "100",
     "CdcPnActionShards": "8",
     "CdcPnFutureActionShards": "4",
     "CdcPnActionStreamRetentionHours": "168",
@@ -21,6 +21,7 @@
     "PnCronAnalyzer": "-",
     "LambdaRuntime": "nodejs24.x",
     "WireTapLogActivation": "false",
-    "MountEfs": "false"
+    "MountEfs": "false",
+    "ActionRouterManagerParallelizationFactor": "2"
   }
 }

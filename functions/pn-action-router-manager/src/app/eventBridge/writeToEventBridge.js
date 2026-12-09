@@ -110,7 +110,7 @@ function mapActionToEventBridgeMessage(action) {
       copiedAction.details.actionType = action.type;
     }
 
-    console.log("copiedAction", JSON.stringify(copiedAction));
+    console.trace("copiedAction", JSON.stringify(copiedAction));
 
     const messageDetail = {
         body: copiedAction,
