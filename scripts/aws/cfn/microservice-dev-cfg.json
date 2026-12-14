@@ -22,6 +22,7 @@
     "LambdaRuntime": "nodejs24.x",
     "WireTapLogActivation": "false",
     "MountEfs": "false",
-    "ActionRouterManagerParallelizationFactor": "2"
+    "ActionRouterManagerParallelizationFactor": "2",
+    "ActionEnqueuerManagerParallelizationFactor": "2"
   }
 }

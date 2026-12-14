@@ -79,6 +79,11 @@ Parameters:
     Description: "Parallelization factor for kinesis to lambda action router"
     Default: 1
 
+  ActionEnqueuerManagerParallelizationFactor:
+    Type: Number
+    Description: "Parallelization factor for kinesis to lambda action enqueuer"
+    Default: 1
+
   CdcPnActionArn:
     Type: String
     Description: 'Kinesis stream for pn-action'
@@ -346,6 +351,7 @@ Resources:
       BisectBatchOnFunctionError: true
       EventSourceArn: !Ref CdcPnFutureActionArn
       FunctionName: !GetAtt ActionEnqueuerManagerLambda.Outputs.FunctionName
+      ParallelizationFactor: !Ref ActionEnqueuerManagerParallelizationFactor
       FunctionResponseTypes:
         - ReportBatchItemFailures
       FilterCriteria:
